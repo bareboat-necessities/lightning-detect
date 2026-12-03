@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: lightning-detect
+Source: https://github.com/bareboat-necessities/lightning-detect
+
+Files: *
+Copyright: 2024-2026 Bareboat Necessities contributors
+License: GPL-3
+ This software is licensed under version 3 of the GNU General Public License.
+ On Debian systems, the complete text of this license is available in
+ /usr/share/common-licenses/GPL-3.
