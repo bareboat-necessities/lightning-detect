@@ -61,7 +61,7 @@ std::string_view option_value(int& index, int argc, char* argv[]) {
     return argv[++index];
 }
 
-void dispatch_event(lightning::As3935& sensor) {
+void dispatch_event(lightning::As3935& sensor, const lightning::StopSignal& stop) {
     const auto event = sensor.read_event();
     if (!event) {
         return;
@@ -72,7 +72,7 @@ void dispatch_event(lightning::As3935& sensor) {
         return;
     }
     try {
-        lightning::notify(message);
+        lightning::notify(message, stop);
     } catch (const std::exception& error) {
         std::cerr << "Could not deliver notification (" << message << ") " << error.what() << '\n';
     }
@@ -90,10 +90,10 @@ void monitor(const Options& options) {
         const lightning::InterruptLine interrupt{options.gpio_chip, options.gpio_line};
         std::cout << "Listening for events…" << std::endl;
         if (interrupt.asserted()) {
-            dispatch_event(sensor);
+            dispatch_event(sensor, stop);
         }
         while (lightning::wait_for_interrupt(interrupt, stop)) {
-            dispatch_event(sensor);
+            dispatch_event(sensor, stop);
         }
     } catch (...) {
         try {

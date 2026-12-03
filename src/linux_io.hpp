@@ -56,6 +56,6 @@ private:
 };
 
 bool wait_for_interrupt(const InterruptLine& interrupt, const StopSignal& stop);
-void notify(const std::string& message);
+void notify(const std::string& message, const StopSignal& stop);
 
 } // namespace lightning

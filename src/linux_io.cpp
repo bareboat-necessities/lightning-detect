@@ -20,6 +20,7 @@
 #include <spawn.h>
 #include <sys/ioctl.h>
 #include <sys/signalfd.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -80,6 +81,36 @@ int signal_fd() {
         fail("create signal descriptor");
     }
     return fd;
+}
+
+bool wait_for_readable(int fd, const StopSignal& stop) {
+    std::array<pollfd, 2> descriptors{{{stop.fd(), POLLIN, 0}, {fd, POLLIN, 0}}};
+    int ready;
+    do {
+        ready = ::poll(descriptors.data(), descriptors.size(), -1);
+    } while (ready < 0 && errno == EINTR);
+    if (ready < 0) {
+        fail("wait for input");
+    }
+    if (descriptors[0].revents & POLLIN) {
+        return false;
+    }
+    if (!(descriptors[1].revents & POLLIN)) {
+        throw std::runtime_error{"Input descriptor closed or failed"};
+    }
+    return true;
+}
+
+int wait_for_child(pid_t pid) {
+    int status{};
+    pid_t waited;
+    do {
+        waited = ::waitpid(pid, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited < 0) {
+        fail("wait for notify-send");
+    }
+    return status;
 }
 
 std::string utc_timestamp() {
@@ -155,29 +186,18 @@ void InterruptLine::consume_edge() const {
 StopSignal::StopSignal() : fd_{signal_fd()} {}
 
 bool wait_for_interrupt(const InterruptLine& interrupt, const StopSignal& stop) {
-    std::array<pollfd, 2> descriptors{{{stop.fd(), POLLIN, 0}, {interrupt.fd(), POLLIN, 0}}};
-    int ready;
-    do {
-        ready = ::poll(descriptors.data(), descriptors.size(), -1);
-    } while (ready < 0 && errno == EINTR);
-    if (ready < 0) {
-        fail("wait for AS3935 IRQ");
-    }
-    if (descriptors[0].revents & POLLIN) {
+    if (!wait_for_readable(interrupt.fd(), stop)) {
         return false;
-    }
-    if (descriptors[1].revents & (POLLERR | POLLHUP | POLLNVAL)) {
-        throw std::runtime_error{"AS3935 GPIO descriptor closed or failed"};
     }
     interrupt.consume_edge();
     return true;
 }
 
-void notify(const std::string& message) {
+void notify(const std::string& message, const StopSignal& stop) {
     constexpr const char* executable = "/usr/bin/notify-send";
     std::array<std::string, 8> arguments{
         "notify-send", "--app-name=Weather", "--icon=weather-storm", "--urgency=critical",
-        "--expire-time=60000000", "--hint=boolean:suppress-sound:false", "",
+        "--expire-time=60000000", "--hint=boolean:suppress-sound:false", "Weather",
         "[" + utc_timestamp() + "] " + message};
     std::array<char*, arguments.size() + 1> argv{};
     for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -189,15 +209,25 @@ void notify(const std::string& message) {
     if (result != 0) {
         throw std::system_error{result, std::generic_category(), "start notify-send"};
     }
-    int status{};
-    pid_t waited;
-    do {
-        waited = ::waitpid(pid, &status, 0);
-    } while (waited < 0 && errno == EINTR);
-    if (waited < 0) {
-        fail("wait for notify-send");
+    bool finished;
+    try {
+        // A stalled desktop notification must not delay powering down the sensor.
+        const int descriptor = static_cast<int>(::syscall(SYS_pidfd_open, pid, 0U));
+        if (descriptor < 0) {
+            fail("open notify-send process descriptor");
+        }
+        const FileDescriptor child{descriptor};
+        finished = wait_for_readable(child.get(), stop);
+    } catch (...) {
+        ::kill(pid, SIGKILL);
+        wait_for_child(pid);
+        throw;
     }
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    if (!finished) {
+        ::kill(pid, SIGKILL);
+    }
+    const int status = wait_for_child(pid);
+    if (finished && (!WIFEXITED(status) || WEXITSTATUS(status) != 0)) {
         throw std::runtime_error{"notify-send failed"};
     }
 }
