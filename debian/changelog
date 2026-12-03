@@ -1,0 +1,6 @@
+lightning-detect (0.1.0) unstable; urgency=medium
+
+  * Port the AS3935 lightning detector to C++.
+  * Build runtime and source packages for Debian Bookworm and Trixie.
+
+ -- Bareboat Necessities <bareboat-necessities@users.noreply.github.com>  Thu, 03 Dec 2026 17:00:00 +0000

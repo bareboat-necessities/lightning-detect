@@ -1,0 +1,16 @@
+Source: lightning-detect
+Section: utils
+Priority: optional
+Maintainer: Bareboat Necessities <bareboat-necessities@users.noreply.github.com>
+Build-Depends: cmake, debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/bareboat-necessities/lightning-detect
+
+Package: lightning-detect
+Architecture: linux-any
+Depends: ${misc:Depends}, ${shlibs:Depends}, libnotify-bin
+Description: desktop alerts from an AS3935 lightning sensor
+ Monitor an AS3935 sensor connected over I2C and GPIO on a Linux device
+ such as a Raspberry Pi. Generate desktop notifications for lightning,
+ noise and electrical disturbances.
